@@ -27,12 +27,16 @@ let playerOrigin = "home";
 let playback = null;
 let playerRAF = null;
 let playbackRequest = 0;
+let editorBar = 0;
+let playerBar = 0;
+let copiedBar = null;
 
 function $(id) {
   return document.getElementById(id);
 }
 
 function clamp(value, min, max, fallback) {
+  if (value === "" || value === null || value === undefined) return fallback;
   const number = Number(value);
   return Math.max(min, Math.min(max, Number.isFinite(number) ? number : fallback));
 }
@@ -51,7 +55,7 @@ function formatDuration(seconds) {
 }
 
 function normalizeProject(project) {
-  const bars = Math.round(clamp(project.bars || 4, 1, 8, 4));
+  const bars = Math.round(clamp(project.bars || 4, 1, 128, 4));
   const totalSteps = bars * MusicAudio.STEPS_PER_BAR;
   const patterns = {};
 
@@ -62,6 +66,14 @@ function normalizeProject(project) {
     patterns[track.id] = Array.from({ length: totalSteps }, (_, index) => Boolean(source[index]));
   }
 
+  const rangeStart = Math.round(clamp(project.rangeStart || 0, 0, bars - 1, 0));
+  const rangeEnd = Math.round(clamp(
+    project.rangeEnd === undefined ? bars - 1 : project.rangeEnd,
+    rangeStart,
+    bars - 1,
+    bars - 1
+  ));
+
   return {
     ...project,
     bpm: Math.round(clamp(project.bpm || 90, 40, 220, 90)),
@@ -71,7 +83,9 @@ function normalizeProject(project) {
       bass: Number(project.notes && project.notes.bass) || 36,
       lead: Number(project.notes && project.notes.lead) || 60
     },
-    lyrics: String(project.lyrics || "")
+    lyrics: String(project.lyrics || ""),
+    rangeStart,
+    rangeEnd
   };
 }
 
@@ -158,7 +172,7 @@ function resizeProject(project, bars) {
     );
   }
 
-  return resized;
+  return normalizeProject(resized);
 }
 
 function showScreen(id) {
@@ -184,7 +198,7 @@ function collectEditor() {
   if (!currentProject) return;
   currentProject.title = $("project-title").value.trim();
   currentProject.bpm = Math.round(clamp($("project-bpm").value, 40, 220, 90));
-  currentProject.bars = Math.round(clamp($("project-bars").value, 1, 8, 4));
+  currentProject.bars = Math.round(clamp($("project-bars").value, 1, 128, currentProject.bars));
   currentProject.lyrics = $("project-lyrics").value;
 }
 
@@ -203,6 +217,54 @@ function validateEditor(requireTitle) {
   }
 
   return true;
+}
+
+function populateBarSelect(select, bars, selected) {
+  select.innerHTML = "";
+  for (let bar = 0; bar < bars; bar++) {
+    const option = document.createElement("option");
+    option.value = bar;
+    option.textContent = `Mesure ${bar + 1}`;
+    select.appendChild(option);
+  }
+  select.value = selected;
+}
+
+function copyBar(project, barIndex) {
+  const patterns = {};
+  for (const track of TRACKS) {
+    const source = project.patterns[track.id];
+    patterns[track.id] = Array.from(
+      { length: MusicAudio.STEPS_PER_BAR },
+      (_, step) => Boolean(source[barIndex * MusicAudio.STEPS_PER_BAR + step])
+    );
+  }
+  return { patterns };
+}
+
+function pasteBar(project, barIndex) {
+  if (!copiedBar) return false;
+  for (const track of TRACKS) {
+    project.patterns[track.id].splice(
+      barIndex * MusicAudio.STEPS_PER_BAR,
+      MusicAudio.STEPS_PER_BAR,
+      ...copiedBar.patterns[track.id]
+    );
+  }
+  return true;
+}
+
+function applyBarToAll(project, barIndex) {
+  const source = copyBar(project, barIndex).patterns;
+  for (const track of TRACKS) {
+    for (let bar = 0; bar < project.bars; bar++) {
+      project.patterns[track.id].splice(
+        bar * MusicAudio.STEPS_PER_BAR,
+        MusicAudio.STEPS_PER_BAR,
+        ...source[track.id]
+      );
+    }
+  }
 }
 
 function makeNoteSelect(track, project, onChange) {
@@ -224,7 +286,8 @@ function makeNoteSelect(track, project, onChange) {
   return select;
 }
 
-function renderTrackGridInto(wrapper, project, onChange) {
+function renderTrackGridInto(wrapper, project, barIndex, onChange) {
+  const selectedBar = Math.max(0, Math.min(project.bars - 1, barIndex));
   wrapper.innerHTML = "";
 
   for (const track of TRACKS) {
@@ -239,61 +302,101 @@ function renderTrackGridInto(wrapper, project, onChange) {
 
     const barsWrapper = document.createElement("div");
     barsWrapper.className = "bars-wrap";
+    const group = document.createElement("div");
+    group.className = "bar-group";
 
-    for (let bar = 0; bar < project.bars; bar++) {
-      const group = document.createElement("div");
-      group.className = "bar-group";
+    const barLabel = document.createElement("div");
+    barLabel.className = "bar-label";
+    barLabel.textContent = `Mesure ${selectedBar + 1}`;
+    group.appendChild(barLabel);
 
-      const barLabel = document.createElement("div");
-      barLabel.className = "bar-label";
-      barLabel.textContent = `Mesure ${bar + 1}`;
-      group.appendChild(barLabel);
+    const steps = document.createElement("div");
+    steps.className = "bar-steps";
 
-      const steps = document.createElement("div");
-      steps.className = "bar-steps";
-
-      for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
-        const index = bar * MusicAudio.STEPS_PER_BAR + step;
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "step" + (project.patterns[track.id][index] ? " active" : "");
-        button.textContent = step + 1;
-        button.title = `${track.label} — mesure ${bar + 1}, pas ${step + 1}`;
-        button.addEventListener("click", () => {
-          project.patterns[track.id][index] = !project.patterns[track.id][index];
-          button.classList.toggle("active");
-          if (onChange) onChange(track, index);
-        });
-        steps.appendChild(button);
-      }
-
-      group.appendChild(steps);
-      barsWrapper.appendChild(group);
+    for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
+      const index = selectedBar * MusicAudio.STEPS_PER_BAR + step;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "step" + (project.patterns[track.id][index] ? " active" : "");
+      button.textContent = step + 1;
+      button.title = `${track.label} — mesure ${selectedBar + 1}, pas ${step + 1}`;
+      button.addEventListener("click", () => {
+        project.patterns[track.id][index] = !project.patterns[track.id][index];
+        button.classList.toggle("active");
+        if (onChange) onChange(track, index);
+      });
+      steps.appendChild(button);
     }
 
+    group.appendChild(steps);
+    barsWrapper.appendChild(group);
     row.appendChild(barsWrapper);
     wrapper.appendChild(row);
   }
 }
 
 function renderTrackGrid() {
-  renderTrackGridInto($("track-grid"), currentProject, () => setEditorMessage(""));
+  editorBar = Math.max(0, Math.min(currentProject.bars - 1, editorBar));
+  renderTrackGridInto($("track-grid"), currentProject, editorBar, () => setEditorMessage(""));
 }
 
 function renderLiveGrid() {
-  renderTrackGridInto($("live-track-grid"), playerProject, () => {
+  playerBar = Math.max(0, Math.min(playerProject.bars - 1, playerBar));
+  renderTrackGridInto($("live-track-grid"), playerProject, playerBar, () => {
     if (playback) setPlayerMessage("Modification en direct…");
   });
+}
+
+function getRangeStartTime() {
+  if (!playerProject) return 0;
+  return (playerProject.rangeStart || 0) * 60 / playerProject.bpm * 4;
+}
+
+function getRangeEndTime() {
+  if (!playerProject) return 0;
+  const end = playerProject.rangeEnd === undefined ? playerProject.bars - 1 : playerProject.rangeEnd;
+  return (end + 1) * 60 / playerProject.bpm * 4;
+}
+
+function collectPlayerRange() {
+  if (!playerProject) return;
+  const max = playerProject.bars;
+  const start = Math.round(clamp($("range-start").value, 1, max, 1)) - 1;
+  let end = Math.round(clamp($("range-end").value, 1, max, max)) - 1;
+  if (end < start) end = start;
+
+  playerProject.rangeStart = start;
+  playerProject.rangeEnd = end;
+  $("range-start").max = max;
+  $("range-end").max = max;
+  $("range-start").value = start + 1;
+  $("range-end").value = end + 1;
+}
+
+function onPlayerRangeChange() {
+  collectPlayerRange();
+  playerBar = playerProject.rangeStart;
+  populateBarSelect($("player-bar"), playerProject.bars, playerBar);
+  renderLiveGrid();
+
+  if (playback) {
+    stopPlayback();
+    startPlayer();
+  } else {
+    updatePlayerTime(getRangeStartTime());
+  }
 }
 
 function openEditor(project, origin) {
   currentProject = project ? normalizeProject(deepClone(project)) : defaultProject();
   editorOrigin = origin || "home";
+  editorBar = 0;
   $("editor-heading").textContent = project ? "Modifier l’instrumentale" : "Nouvelle instrumental";
   $("project-title").value = currentProject.title;
   $("project-bpm").value = currentProject.bpm;
   $("project-bars").value = currentProject.bars;
   $("project-lyrics").value = currentProject.lyrics;
+  populateBarSelect($("editor-bar"), currentProject.bars, editorBar);
   setEditorMessage("");
   renderTrackGrid();
   showScreen("screen-editor");
@@ -442,6 +545,55 @@ function drawVisualizer(time) {
   }
 }
 
+function drawOverview(time) {
+  const canvas = $("overview-canvas");
+  if (!canvas || !playerProject) return;
+
+  const ctx = canvas.getContext("2d");
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, height);
+
+  const total = MusicAudio.getTotalDuration(playerProject);
+  const bars = playerProject.bars;
+  const left = 34;
+  const right = 12;
+  const top = 8;
+  const rowHeight = 20;
+  const barWidth = (width - left - right) / bars;
+
+  ctx.font = "10px system-ui";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+
+  TRACKS.forEach((track, trackIndex) => {
+    const y = top + trackIndex * rowHeight;
+    ctx.fillStyle = "#888";
+    ctx.fillText(track.label, 2, y + 6);
+
+    for (let bar = 0; bar < bars; bar++) {
+      let active = 0;
+      const offset = bar * MusicAudio.STEPS_PER_BAR;
+      for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
+        if (playerProject.patterns[track.id][offset + step]) active++;
+      }
+
+      const intensity = active / MusicAudio.STEPS_PER_BAR;
+      ctx.fillStyle = active ? `rgba(43,108,176,${0.25 + 0.75 * intensity})` : "#222";
+      ctx.fillRect(left + bar * barWidth, y, Math.max(1, barWidth - 1), 12);
+    }
+  });
+
+  const playheadX = left + Math.min(1, Math.max(0, time / total)) * (width - left - right);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(playheadX, 0);
+  ctx.lineTo(playheadX, top + TRACKS.length * rowHeight);
+  ctx.stroke();
+}
+
 function updatePlayerTime(time) {
   if (!playerProject) return;
 
@@ -457,22 +609,29 @@ function updatePlayerTime(time) {
   $("player-progress").value = Math.min(time, total);
   $("player-time").textContent = `${formatDuration(time)} / ${formatDuration(total)}`;
   drawVisualizer(time);
+  drawOverview(time);
 }
 
 function openPlayer(project, origin) {
   stopPlayback();
   playerProject = normalizeProject(deepClone(project));
   playerOrigin = origin || "home";
+  playerBar = playerProject.rangeStart;
   $("player-title").textContent = playerProject.title || "Sans titre";
+  $("range-start").max = playerProject.bars;
+  $("range-end").max = playerProject.bars;
+  $("range-start").value = playerProject.rangeStart + 1;
+  $("range-end").value = playerProject.rangeEnd + 1;
+  populateBarSelect($("player-bar"), playerProject.bars, playerBar);
   setPlayerMessage("");
   renderLiveGrid();
-  updatePlayerTime(0);
+  updatePlayerTime(getRangeStartTime());
   showScreen("screen-player");
 }
 
 function finishPlayback() {
   stopPlayback();
-  updatePlayerTime(MusicAudio.getTotalDuration(playerProject));
+  updatePlayerTime(getRangeEndTime());
   setPlayerMessage("Lecture terminée ✔", "ok");
 }
 
@@ -530,7 +689,7 @@ async function exportPlayer() {
   if (!playerProject) return;
 
   stopPlayback();
-  updatePlayerTime(0);
+  updatePlayerTime(getRangeStartTime());
   const button = $("btn-export");
   button.disabled = true;
   setPlayerMessage("Rendu audio en cours…");
@@ -594,10 +753,12 @@ function bindEvents() {
   });
 
   $("project-bars").addEventListener("change", () => {
-    const bars = Math.round(clamp($("project-bars").value, 1, 8, currentProject.bars));
+    const bars = Math.round(clamp($("project-bars").value, 1, 128, currentProject.bars));
     currentProject = resizeProject(currentProject, bars);
     collectEditor();
     $("project-bars").value = currentProject.bars;
+    editorBar = Math.min(editorBar, currentProject.bars - 1);
+    populateBarSelect($("editor-bar"), currentProject.bars, editorBar);
     renderTrackGrid();
   });
 
@@ -606,10 +767,67 @@ function bindEvents() {
     $("project-bpm").value = currentProject.bpm;
   });
 
+  $("editor-bar").addEventListener("change", () => {
+    editorBar = Number($("editor-bar").value);
+    renderTrackGrid();
+  });
+
+  $("btn-copy-bar").addEventListener("click", () => {
+    copiedBar = copyBar(currentProject, editorBar);
+    setEditorMessage(`Mesure ${editorBar + 1} copiée ✔`, "ok");
+  });
+
+  $("btn-paste-bar").addEventListener("click", () => {
+    if (!copiedBar) {
+      setEditorMessage("Copie d’abord une mesure.", "error");
+      return;
+    }
+    pasteBar(currentProject, editorBar);
+    renderTrackGrid();
+    setEditorMessage(`Mesure ${editorBar + 1} collée ✔`, "ok");
+  });
+
+  $("btn-apply-all").addEventListener("click", () => {
+    if (!confirm(`Appliquer le pattern de la mesure ${editorBar + 1} à toutes les mesures ?`)) return;
+    applyBarToAll(currentProject, editorBar);
+    renderTrackGrid();
+    setEditorMessage("Pattern appliqué à toutes les mesures ✔", "ok");
+  });
+
+  $("player-bar").addEventListener("change", () => {
+    playerBar = Number($("player-bar").value);
+    renderLiveGrid();
+  });
+
+  $("btn-live-copy").addEventListener("click", () => {
+    copiedBar = copyBar(playerProject, playerBar);
+    setPlayerMessage(`Mesure ${playerBar + 1} copiée ✔`, "ok");
+  });
+
+  $("btn-live-paste").addEventListener("click", () => {
+    if (!copiedBar) {
+      setPlayerMessage("Copie d’abord une mesure.", "error");
+      return;
+    }
+    pasteBar(playerProject, playerBar);
+    renderLiveGrid();
+    setPlayerMessage(`Mesure ${playerBar + 1} collée ✔`, "ok");
+  });
+
+  $("btn-live-apply-all").addEventListener("click", () => {
+    if (!confirm(`Appliquer le pattern de la mesure ${playerBar + 1} à toutes les mesures ?`)) return;
+    applyBarToAll(playerProject, playerBar);
+    renderLiveGrid();
+    setPlayerMessage("Pattern appliqué à toutes les mesures ✔", "ok");
+  });
+
+  $("range-start").addEventListener("change", onPlayerRangeChange);
+  $("range-end").addEventListener("change", onPlayerRangeChange);
+
   $("btn-play").addEventListener("click", startPlayer);
   $("btn-stop").addEventListener("click", () => {
     stopPlayback();
-    updatePlayerTime(0);
+    updatePlayerTime(getRangeStartTime());
     setPlayerMessage("Lecture arrêtée.");
   });
   $("btn-export").addEventListener("click", exportPlayer);

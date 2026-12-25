@@ -14,7 +14,7 @@ const MusicAudio = (() => {
   }
 
   function getTotalSteps(project) {
-    const bars = clamp(project.bars, 1, 8);
+    const bars = clamp(project.bars, 1, 128);
     return Math.round(bars) * STEPS_PER_BAR;
   }
 
@@ -25,6 +25,22 @@ const MusicAudio = (() => {
 
   function getTotalDuration(project) {
     return getTotalSteps(project) * getSecondsPerStep(project);
+  }
+
+  function getPlaybackRange(project) {
+    const bars = Math.round(clamp(project.bars, 1, 128));
+    const startBar = Math.max(0, Math.min(bars - 1, Math.round(Number(project.rangeStart) || 0)));
+    const endBar = Math.max(
+      startBar,
+      Math.min(bars - 1, Math.round(Number(project.rangeEnd === undefined ? bars - 1 : project.rangeEnd)))
+    );
+
+    return {
+      startBar,
+      endBar,
+      firstStep: startBar * STEPS_PER_BAR,
+      lastStep: endBar * STEPS_PER_BAR + STEPS_PER_BAR - 1
+    };
   }
 
   function buildStepEvents(project, step) {
@@ -189,11 +205,12 @@ const MusicAudio = (() => {
     analyser.connect(ctx.destination);
 
     const noiseBuffer = createNoiseBuffer(ctx);
+    const range = getPlaybackRange(project);
     const secondsPerStep = getSecondsPerStep(project);
-    const totalSteps = getTotalSteps(project);
-    const duration = getTotalDuration(project);
+    const secondsPerBar = secondsPerStep * STEPS_PER_BAR;
+    const duration = (range.lastStep - range.firstStep + 1) * secondsPerStep;
     const startTime = ctx.currentTime + 0.08;
-    let nextStep = 0;
+    let nextStep = range.firstStep;
     let nextStepTime = startTime;
     let loop = Boolean(options && options.loop);
     let ended = false;
@@ -203,9 +220,9 @@ const MusicAudio = (() => {
       const horizon = ctx.currentTime + 0.12;
 
       while (nextStepTime < horizon) {
-        if (nextStep >= totalSteps) {
+        if (nextStep > range.lastStep) {
           if (loop) {
-            nextStep = 0;
+            nextStep = range.firstStep;
           } else {
             ended = true;
             if (timer) {
@@ -236,7 +253,8 @@ const MusicAudio = (() => {
       get ended() { return ended; },
       getPosition: () => {
         const elapsed = Math.max(0, ctx.currentTime - startTime);
-        return loop ? elapsed % duration : Math.min(elapsed, duration);
+        const relative = loop ? elapsed % duration : Math.min(elapsed, duration);
+        return range.startBar * secondsPerBar + relative;
       },
       setLoop: value => { loop = Boolean(value); },
       stop: () => {
@@ -320,6 +338,7 @@ const MusicAudio = (() => {
     getTotalSteps,
     getSecondsPerStep,
     getTotalDuration,
+    getPlaybackRange,
     buildStepEvents,
     buildEvents,
     startPlayback,

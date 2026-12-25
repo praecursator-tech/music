@@ -30,11 +30,18 @@
       </div>
       <div>
         <label for="project-bars">Mesures :</label>
-        <input id="project-bars" type="number" min="1" max="8" step="1" value="4">
+        <input id="project-bars" type="number" min="1" max="128" step="1" value="4">
       </div>
     </div>
 
     <p class="hint">Clique sur un pas pour l’activer ou le désactiver. Pour la basse et le lead, choisis la note jouée par les pas actifs.</p>
+    <div class="bar-tools">
+      <label for="editor-bar">Mesure affichée :</label>
+      <select id="editor-bar"></select>
+      <button id="btn-copy-bar" type="button">Copier la mesure</button>
+      <button id="btn-paste-bar" type="button">Coller la mesure</button>
+      <button id="btn-apply-all" type="button">Appliquer à toutes</button>
+    </div>
     <div id="track-grid"></div>
 
     <label for="project-lyrics">Texte de rap :</label>
@@ -59,7 +66,28 @@
     <p id="player-meta">—</p>
 
     <canvas id="visualizer-canvas" width="720" height="220" aria-label="Visualisation sonore et timeline des pas"></canvas>
-    <p class="hint">La timeline suit la lecture et le canvas affiche les fréquences. Clique sur la grille ci-dessous pendant la lecture pour modifier le morceau en direct.</p>
+    <canvas id="overview-canvas" width="720" height="140" aria-label="Vue d’ensemble de toutes les mesures"></canvas>
+    <p class="hint">La vue d’ensemble suit tout le morceau en temps réel. La timeline et les fréquences sont affichées dans le canvas principal.</p>
+
+    <div class="form-grid">
+      <div>
+        <label for="range-start">Mesure de début :</label>
+        <input id="range-start" type="number" min="1" max="128" step="1" value="1">
+      </div>
+      <div>
+        <label for="range-end">Mesure de fin :</label>
+        <input id="range-end" type="number" min="1" max="128" step="1" value="4">
+      </div>
+    </div>
+
+    <p class="hint">Clique sur la grille ci-dessous pendant la lecture pour modifier le morceau en direct entre les mesures choisies.</p>
+    <div class="bar-tools">
+      <label for="player-bar">Mesure live :</label>
+      <select id="player-bar"></select>
+      <button id="btn-live-copy" type="button">Copier</button>
+      <button id="btn-live-paste" type="button">Coller</button>
+      <button id="btn-live-apply-all" type="button">Appliquer à toutes</button>
+    </div>
     <div id="live-track-grid"></div>
     <label class="check-line"><input type="checkbox" id="loop-enabled" checked> Boucle</label>
 

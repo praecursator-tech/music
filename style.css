@@ -180,12 +180,25 @@ button.step.active {
 .player-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .player-controls button { width: auto; }
 
-#visualizer-canvas {
+#visualizer-canvas, #overview-canvas {
   width: 100%;
   border-radius: 10px;
   background: #000;
   margin: 0.8rem 0;
 }
+
+.bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1rem 0;
+  text-align: left;
+}
+
+.bar-tools label { margin: 0; }
+.bar-tools select { width: auto; min-width: 8rem; margin: 0; }
+.bar-tools button { width: auto; margin: 0; padding: 0.5rem 0.7rem; }
 
 .check-line {
   display: flex;
