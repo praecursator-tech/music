@@ -5,10 +5,12 @@ Application web statique pour fabriquer des instrumentales rap avec des instrume
 ## Utilisation
 
 1. **Nouvelle instrumental** — donner un titre, choisir le tempo en BPM et le nombre de mesures.
-2. **Grille rythmique** — cliquer sur les pas pour activer ou désactiver Kick, Snare, Hi-hat, Basse et Lead. Pour la basse et le lead, choisir la note jouée par les pas actives.
+2. **Grille rythmique** — cliquer sur les pas pour activer ou désactiver Kick, Snare, Hi-hat, Basse et Lead. Pour la basse et le lead, choisir la note jouée par les pas actifs.
 3. **Texte de rap** — coller le texte avec une ligne par mesure. La ligne correspondante s’affiche pendant la lecture.
-4. **Écouter / Enregistrer** — lancer un aperçu ou sauvegarder l’instrumentale dans le stockage local du navigateur.
-5. **Exporter en WAV** — générer un fichier audio téléchargeable depuis l’écran de lecture.
+4. **Lecteur live** — lancer la lecture avec la boucle activée ou non. Le canvas affiche la timeline des pas et les fréquences audio en direct.
+5. **Création en direct** — cliquer sur la grille du lecteur pendant la lecture pour activer ou désactiver des pas et changer les notes. Les modifications sont prises en compte pour les prochains pas programmés.
+6. **Version live** — enregistrer la version modifiée comme une nouvelle instrumental, sans écraser l’originale.
+7. **Exporter en WAV** — générer un fichier audio téléchargeable depuis l’écran de lecture.
 
 ## Synthèse sonore
 
@@ -24,10 +26,10 @@ La grille contient 16 pas par mesure, correspondant à des doubles croches en 4/
 
 ## Fichiers
 
-- `index.html` — structure des écrans accueil, éditeur, bibliothèque et lecteur
+- `index.html` — structure des écrans accueil, éditeur, bibliothèque et lecteur live
 - `style.css` — interface sobre et responsive
-- `app.js` — navigation, grille rythmique, textes, bibliothèque locale et lecture
-- `audio.js` — synthèse Web Audio, génération des événements et export WAV
+- `app.js` — navigation, grilles, textes, visualisation canvas, lecture et sauvegarde
+- `audio.js` — séquenceur temps réel, synthèse Web Audio, analyseur audio et export WAV
 - `tests/audio.test.js` — tests unitaires du moteur audio
 
 ## Tests
@@ -51,6 +53,6 @@ gh api repos/praecursator-tech/music/pages -X POST -f "source[branch]=main" -f "
 ## Limites du MVP
 
 - Une seule note par piste tonale Basse ou Lead.
-- Lecture de l’instrumentale complète, sans boucle automatique.
+- Les modifications live affectent les pas pas encore programmés dans l’avance audio.
 - Sauvegarde locale uniquement, sans synchronisation en ligne.
 - Export WAV stéréo 16 bits à 44100 Hz.

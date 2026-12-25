@@ -180,6 +180,25 @@ button.step.active {
 .player-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .player-controls button { width: auto; }
 
+#visualizer-canvas {
+  width: 100%;
+  border-radius: 10px;
+  background: #000;
+  margin: 0.8rem 0;
+}
+
+.check-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  font-size: 0.9rem;
+  color: #555;
+}
+
+#live-track-grid { margin: 1rem 0; }
+
 @media (max-width: 560px) {
   #app { padding: 1.2rem; }
   .form-grid { grid-template-columns: 1fr; gap: 0; }

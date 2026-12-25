@@ -27,33 +27,45 @@ const MusicAudio = (() => {
     return getTotalSteps(project) * getSecondsPerStep(project);
   }
 
-  function buildEvents(project) {
+  function buildStepEvents(project, step) {
     const events = [];
+    if (!Number.isInteger(step) || step < 0 || step >= getTotalSteps(project)) return events;
+
     const secondsPerStep = getSecondsPerStep(project);
-    const totalSteps = getTotalSteps(project);
     const tracks = [...DRUM_TRACKS, ...TONAL_TRACKS];
 
     for (const track of tracks) {
       const pattern = project.patterns && Array.isArray(project.patterns[track])
         ? project.patterns[track]
         : [];
+      if (!pattern[step]) continue;
 
-      for (let step = 0; step < totalSteps; step++) {
-        if (!pattern[step]) continue;
+      const event = {
+        track,
+        step,
+        time: 0,
+        duration: track === "kick" ? 0.25 : track === "snare" ? 0.18 : 0.07
+      };
 
-        const event = {
-          track,
-          step,
-          time: step * secondsPerStep,
-          duration: track === "kick" ? 0.25 : track === "snare" ? 0.18 : 0.07
-        };
+      if (track === "bass" || track === "lead") {
+        const fallback = track === "bass" ? 36 : 60;
+        event.note = Number(project.notes && project.notes[track]) || fallback;
+        event.duration = track === "bass" ? secondsPerStep * 1.8 : secondsPerStep * 0.9;
+      }
 
-        if (track === "bass" || track === "lead") {
-          const fallback = track === "bass" ? 36 : 60;
-          event.note = Number(project.notes && project.notes[track]) || fallback;
-          event.duration = track === "bass" ? secondsPerStep * 1.8 : secondsPerStep * 0.9;
-        }
+      events.push(event);
+    }
 
+    return events;
+  }
+
+  function buildEvents(project) {
+    const events = [];
+    const secondsPerStep = getSecondsPerStep(project);
+
+    for (let step = 0; step < getTotalSteps(project); step++) {
+      for (const event of buildStepEvents(project, step)) {
+        event.time = step * secondsPerStep;
         events.push(event);
       }
     }
@@ -142,22 +154,25 @@ const MusicAudio = (() => {
     oscillator.stop(when + event.duration + 0.02);
   }
 
+  function scheduleEvent(ctx, event, when, destination, noiseBuffer) {
+    if (event.track === "kick") scheduleKick(ctx, when, destination);
+    else if (event.track === "snare") scheduleSnare(ctx, when, destination, noiseBuffer);
+    else if (event.track === "hihat") scheduleHihat(ctx, when, destination, noiseBuffer);
+    else scheduleTonal(ctx, event, when, destination);
+  }
+
   function scheduleProject(ctx, project, destination, startTime) {
     const noiseBuffer = createNoiseBuffer(ctx);
     const events = buildEvents(project);
 
     for (const event of events) {
-      const when = startTime + event.time;
-      if (event.track === "kick") scheduleKick(ctx, when, destination);
-      else if (event.track === "snare") scheduleSnare(ctx, when, destination, noiseBuffer);
-      else if (event.track === "hihat") scheduleHihat(ctx, when, destination, noiseBuffer);
-      else scheduleTonal(ctx, event, when, destination);
+      scheduleEvent(ctx, event, startTime + event.time, destination, noiseBuffer);
     }
 
     return events;
   }
 
-  async function startPlayback(project) {
+  async function startPlayback(project, options) {
     const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
     if (!AudioContextClass) {
       throw new Error("La lecture audio n’est pas disponible dans ce navigateur.");
@@ -167,15 +182,70 @@ const MusicAudio = (() => {
     await ctx.resume();
     const master = ctx.createGain();
     master.gain.value = 0.8;
-    master.connect(ctx.destination);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.smoothingTimeConstant = 0.75;
+    master.connect(analyser);
+    analyser.connect(ctx.destination);
+
+    const noiseBuffer = createNoiseBuffer(ctx);
+    const secondsPerStep = getSecondsPerStep(project);
+    const totalSteps = getTotalSteps(project);
+    const duration = getTotalDuration(project);
     const startTime = ctx.currentTime + 0.08;
-    scheduleProject(ctx, project, master, startTime);
+    let nextStep = 0;
+    let nextStepTime = startTime;
+    let loop = Boolean(options && options.loop);
+    let ended = false;
+    let timer = null;
+
+    function scheduleAhead() {
+      const horizon = ctx.currentTime + 0.12;
+
+      while (nextStepTime < horizon) {
+        if (nextStep >= totalSteps) {
+          if (loop) {
+            nextStep = 0;
+          } else {
+            ended = true;
+            if (timer) {
+              clearInterval(timer);
+              timer = null;
+            }
+            break;
+          }
+        }
+
+        for (const event of buildStepEvents(project, nextStep)) {
+          scheduleEvent(ctx, event, nextStepTime, master, noiseBuffer);
+        }
+
+        nextStep++;
+        nextStepTime += secondsPerStep;
+      }
+    }
+
+    scheduleAhead();
+    timer = setInterval(scheduleAhead, 25);
 
     return {
       context: ctx,
       startTime,
-      duration: getTotalDuration(project),
-      stop: () => ctx.close()
+      duration,
+      analyser,
+      get ended() { return ended; },
+      getPosition: () => {
+        const elapsed = Math.max(0, ctx.currentTime - startTime);
+        return loop ? elapsed % duration : Math.min(elapsed, duration);
+      },
+      setLoop: value => { loop = Boolean(value); },
+      stop: () => {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+        }
+        return ctx.close();
+      }
     };
   }
 
@@ -250,6 +320,7 @@ const MusicAudio = (() => {
     getTotalSteps,
     getSecondsPerStep,
     getTotalDuration,
+    buildStepEvents,
     buildEvents,
     startPlayback,
     encodeWav,
