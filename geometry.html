@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Musique Géométrique</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+  <section id="screen-geometry" class="screen">
+    <h1>Musique Géométrique</h1>
+    <p class="subtitle">Transforme des objets 3D en instrumentales sauvegardables.</p>
+
+    <label for="geometry-title">Titre :</label>
+    <input id="geometry-title" type="text" value="Géométrie 1">
+
+    <div class="form-grid">
+      <div>
+        <label for="geometry-object">Objet :</label>
+        <select id="geometry-object">
+          <option value="sphere">Sphère</option>
+          <option value="cube">Cube</option>
+          <option value="torus">Tore</option>
+        </select>
+      </div>
+      <div>
+        <label for="geometry-mapping">Mapping :</label>
+        <select id="geometry-mapping">
+          <option value="spatial">Espace 3D</option>
+          <option value="angular">Angle → rythme</option>
+          <option value="radial">Rayon → timbre</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="geometry-params" class="form-grid"></div>
+
+    <div class="form-grid">
+      <div>
+        <label for="geometry-bpm">Tempo (BPM) :</label>
+        <input id="geometry-bpm" type="number" min="40" max="220" step="1" value="100">
+      </div>
+      <div>
+        <label for="geometry-seed">Graine :</label>
+        <input id="geometry-seed" type="number" min="1" step="1" value="1">
+      </div>
+    </div>
+
+    <canvas id="geometry-canvas" width="720" height="360" aria-label="Projection de l’objet géométrique"></canvas>
+    <p id="geometry-time" class="hint">0:00</p>
+
+    <div class="player-controls">
+      <button id="btn-geometry-generate" class="primary">✦ Générer</button>
+      <button id="btn-geometry-play">▶ Écouter</button>
+      <button id="btn-geometry-stop" class="hidden">⏹ Arrêter</button>
+      <button id="btn-geometry-save">💾 Sauvegarder</button>
+      <button id="btn-geometry-export">⬇ Exporter en WAV</button>
+    </div>
+    <p id="geometry-status" class="message"></p>
+
+    <a href="index.html" class="link-button">← Retour à Music</a>
+
+    <h2>Mes géométries</h2>
+    <ul id="library-list"></ul>
+    <p id="library-empty" class="hint hidden">Aucune géométrie sauvegardée pour le moment.</p>
+  </section>
+</main>
+<script src="audio.js"></script>
+<script src="geometry.js"></script>
+<script src="geometry-app.js"></script>
+</body>
+</html>
