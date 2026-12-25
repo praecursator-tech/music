@@ -1,0 +1,528 @@
+"use strict";
+
+const STORAGE_KEY = "music_projects_v1";
+const TRACKS = [
+  { id: "kick", label: "Kick" },
+  { id: "snare", label: "Snare" },
+  { id: "hihat", label: "Hi-hat" },
+  { id: "bass", label: "Basse", tonal: true },
+  { id: "lead", label: "Lead", tonal: true }
+];
+const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOTE_OPTIONS = [];
+
+for (let octave = 1; octave <= 5; octave++) {
+  for (let i = 0; i < NOTE_NAMES.length; i++) {
+    NOTE_OPTIONS.push({
+      value: (octave + 1) * 12 + i,
+      label: `${NOTE_NAMES[i]}${octave}`
+    });
+  }
+}
+
+let currentProject = null;
+let editorOrigin = "home";
+let playerProject = null;
+let playerOrigin = "home";
+let playback = null;
+let playerRAF = null;
+let playbackRequest = 0;
+
+function $(id) {
+  return document.getElementById(id);
+}
+
+function clamp(value, min, max, fallback) {
+  const number = Number(value);
+  return Math.max(min, Math.min(max, Number.isFinite(number) ? number : fallback));
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function deepClone(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function formatDuration(seconds) {
+  const value = Math.max(0, Math.round(seconds));
+  return Math.floor(value / 60) + ":" + String(value % 60).padStart(2, "0");
+}
+
+function normalizeProject(project) {
+  const bars = Math.round(clamp(project.bars || 4, 1, 8, 4));
+  const totalSteps = bars * MusicAudio.STEPS_PER_BAR;
+  const patterns = {};
+
+  for (const track of TRACKS) {
+    const source = project.patterns && Array.isArray(project.patterns[track.id])
+      ? project.patterns[track.id]
+      : [];
+    patterns[track.id] = Array.from({ length: totalSteps }, (_, index) => Boolean(source[index]));
+  }
+
+  return {
+    ...project,
+    bpm: Math.round(clamp(project.bpm || 90, 40, 220, 90)),
+    bars,
+    patterns,
+    notes: {
+      bass: Number(project.notes && project.notes.bass) || 36,
+      lead: Number(project.notes && project.notes.lead) || 60
+    },
+    lyrics: String(project.lyrics || "")
+  };
+}
+
+function loadProjects() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    return Array.isArray(raw) ? raw.map(normalizeProject) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveProjects(projects) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+}
+
+function upsertProject(project) {
+  const projects = loadProjects();
+  const index = projects.findIndex(item => item.id === project.id);
+  const now = new Date().toISOString();
+
+  if (index >= 0) {
+    project.createdAt = projects[index].createdAt || now;
+    project.updatedAt = now;
+    projects[index] = project;
+  } else {
+    project.createdAt = now;
+    project.updatedAt = now;
+    projects.unshift(project);
+  }
+
+  saveProjects(projects);
+  return project;
+}
+
+function deleteProject(id) {
+  saveProjects(loadProjects().filter(project => project.id !== id));
+}
+
+function defaultProject() {
+  const bars = 4;
+  const totalSteps = bars * MusicAudio.STEPS_PER_BAR;
+  const patterns = {};
+
+  for (const track of TRACKS) {
+    patterns[track.id] = Array(totalSteps).fill(false);
+  }
+
+  for (let bar = 0; bar < bars; bar++) {
+    const offset = bar * MusicAudio.STEPS_PER_BAR;
+    patterns.kick[offset] = true;
+    patterns.kick[offset + 8] = true;
+    patterns.snare[offset + 4] = true;
+    patterns.snare[offset + 12] = true;
+    patterns.bass[offset] = true;
+    patterns.bass[offset + 8] = true;
+
+    for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step += 2) {
+      patterns.hihat[offset + step] = true;
+    }
+  }
+
+  return normalizeProject({
+    id: newId(),
+    title: "Nouvelle instrumental",
+    bpm: 90,
+    bars,
+    patterns,
+    notes: { bass: 36, lead: 60 },
+    lyrics: ""
+  });
+}
+
+function resizeProject(project, bars) {
+  const resized = deepClone(project);
+  resized.bars = bars;
+  const totalSteps = bars * MusicAudio.STEPS_PER_BAR;
+
+  for (const track of TRACKS) {
+    const source = resized.patterns[track.id] || [];
+    resized.patterns[track.id] = Array.from(
+      { length: totalSteps },
+      (_, index) => Boolean(source[index])
+    );
+  }
+
+  return resized;
+}
+
+function showScreen(id) {
+  if (id !== "screen-player") stopPlayback();
+  document.querySelectorAll(".screen").forEach(screen => {
+    screen.classList.toggle("hidden", screen.id !== id);
+  });
+}
+
+function setEditorMessage(text, type) {
+  const element = $("editor-msg");
+  element.textContent = text || "";
+  element.className = "message" + (type ? " " + type : "");
+}
+
+function setPlayerMessage(text, type) {
+  const element = $("player-status");
+  element.textContent = text || "";
+  element.className = "message" + (type ? " " + type : "");
+}
+
+function collectEditor() {
+  if (!currentProject) return;
+  currentProject.title = $("project-title").value.trim();
+  currentProject.bpm = Math.round(clamp($("project-bpm").value, 40, 220, 90));
+  currentProject.bars = Math.round(clamp($("project-bars").value, 1, 8, 4));
+  currentProject.lyrics = $("project-lyrics").value;
+}
+
+function validateEditor(requireTitle) {
+  collectEditor();
+
+  if (requireTitle && !currentProject.title) {
+    alert("Donne un titre à ton instrumental avant de l’enregistrer.");
+    return false;
+  }
+
+  const hasSteps = TRACKS.some(track => currentProject.patterns[track.id].some(Boolean));
+  if (!hasSteps) {
+    alert("Active au moins un pas sur la grille avant de continuer.");
+    return false;
+  }
+
+  return true;
+}
+
+function makeNoteSelect(track) {
+  const select = document.createElement("select");
+  select.setAttribute("aria-label", `Note de ${track.label}`);
+
+  for (const option of NOTE_OPTIONS) {
+    const element = document.createElement("option");
+    element.value = option.value;
+    element.textContent = option.label;
+    select.appendChild(element);
+  }
+
+  select.value = currentProject.notes[track.id];
+  select.addEventListener("change", () => {
+    currentProject.notes[track.id] = Number(select.value);
+  });
+  return select;
+}
+
+function renderTrackGrid() {
+  const wrapper = $("track-grid");
+  wrapper.innerHTML = "";
+
+  for (const track of TRACKS) {
+    const row = document.createElement("div");
+    row.className = "track-row";
+
+    const label = document.createElement("div");
+    label.className = "track-label";
+    label.textContent = track.label;
+    if (track.tonal) label.appendChild(makeNoteSelect(track));
+    row.appendChild(label);
+
+    const barsWrapper = document.createElement("div");
+    barsWrapper.className = "bars-wrap";
+
+    for (let bar = 0; bar < currentProject.bars; bar++) {
+      const group = document.createElement("div");
+      group.className = "bar-group";
+
+      const barLabel = document.createElement("div");
+      barLabel.className = "bar-label";
+      barLabel.textContent = `Mesure ${bar + 1}`;
+      group.appendChild(barLabel);
+
+      const steps = document.createElement("div");
+      steps.className = "bar-steps";
+
+      for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
+        const index = bar * MusicAudio.STEPS_PER_BAR + step;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "step" + (currentProject.patterns[track.id][index] ? " active" : "");
+        button.textContent = step + 1;
+        button.title = `${track.label} — mesure ${bar + 1}, pas ${step + 1}`;
+        button.addEventListener("click", () => {
+          currentProject.patterns[track.id][index] = !currentProject.patterns[track.id][index];
+          button.classList.toggle("active");
+          setEditorMessage("");
+        });
+        steps.appendChild(button);
+      }
+
+      group.appendChild(steps);
+      barsWrapper.appendChild(group);
+    }
+
+    row.appendChild(barsWrapper);
+    wrapper.appendChild(row);
+  }
+}
+
+function openEditor(project, origin) {
+  currentProject = project ? normalizeProject(deepClone(project)) : defaultProject();
+  editorOrigin = origin || "home";
+  $("editor-heading").textContent = project ? "Modifier l’instrumentale" : "Nouvelle instrumental";
+  $("project-title").value = currentProject.title;
+  $("project-bpm").value = currentProject.bpm;
+  $("project-bars").value = currentProject.bars;
+  $("project-lyrics").value = currentProject.lyrics;
+  setEditorMessage("");
+  renderTrackGrid();
+  showScreen("screen-editor");
+}
+
+function renderLibrary() {
+  const list = $("library-list");
+  const projects = loadProjects();
+  list.innerHTML = "";
+  $("library-empty").classList.toggle("hidden", projects.length > 0);
+
+  for (const project of projects) {
+    const item = document.createElement("li");
+
+    const name = document.createElement("div");
+    name.className = "song-name";
+    name.textContent = project.title || "Sans titre";
+    item.appendChild(name);
+
+    const meta = document.createElement("div");
+    meta.className = "song-meta";
+    const date = project.updatedAt ? new Date(project.updatedAt).toLocaleDateString("fr-FR") : "";
+    meta.textContent = `${project.bpm} BPM · ${project.bars} mesure(s)${date ? " · modifié le " + date : ""}`;
+    item.appendChild(meta);
+
+    const actions = document.createElement("div");
+    actions.className = "song-actions";
+
+    const edit = document.createElement("button");
+    edit.textContent = "✎ Modifier";
+    edit.addEventListener("click", () => openEditor(project, "library"));
+    actions.appendChild(edit);
+
+    const play = document.createElement("button");
+    play.textContent = "▶ Écouter";
+    play.addEventListener("click", () => openPlayer(project, "library"));
+    actions.appendChild(play);
+
+    const remove = document.createElement("button");
+    remove.className = "danger";
+    remove.textContent = "Supprimer";
+    remove.addEventListener("click", () => {
+      if (confirm(`Supprimer « ${project.title || "Sans titre"} » ?`)) {
+        deleteProject(project.id);
+        renderLibrary();
+      }
+    });
+    actions.appendChild(remove);
+
+    item.appendChild(actions);
+    list.appendChild(item);
+  }
+}
+
+function stopPlayback() {
+  playbackRequest++;
+
+  if (playerRAF !== null) {
+    cancelAnimationFrame(playerRAF);
+    playerRAF = null;
+  }
+
+  if (playback) {
+    try { playback.stop(); } catch (e) {}
+    playback = null;
+  }
+
+  const play = $("btn-play");
+  const stop = $("btn-stop");
+  if (play && stop) {
+    play.classList.remove("hidden");
+    stop.classList.add("hidden");
+  }
+}
+
+function updatePlayerTime(time) {
+  if (!playerProject) return;
+
+  const total = MusicAudio.getTotalDuration(playerProject);
+  const secondsPerBar = 60 / playerProject.bpm * 4;
+  const bar = Math.min(playerProject.bars - 1, Math.floor(time / secondsPerBar));
+  const lines = playerProject.lyrics.split(/\r?\n/);
+  const line = (lines[bar] || "").trim();
+
+  $("player-meta").textContent = `${playerProject.bpm} BPM · Mesure ${bar + 1} / ${playerProject.bars}`;
+  $("player-lyric").textContent = line || "—";
+  $("player-progress").max = total;
+  $("player-progress").value = Math.min(time, total);
+  $("player-time").textContent = `${formatDuration(time)} / ${formatDuration(total)}`;
+}
+
+function openPlayer(project, origin) {
+  stopPlayback();
+  playerProject = normalizeProject(deepClone(project));
+  playerOrigin = origin || "home";
+  $("player-title").textContent = playerProject.title || "Sans titre";
+  setPlayerMessage("");
+  updatePlayerTime(0);
+  showScreen("screen-player");
+}
+
+function finishPlayback() {
+  stopPlayback();
+  updatePlayerTime(MusicAudio.getTotalDuration(playerProject));
+  setPlayerMessage("Lecture terminée ✔", "ok");
+}
+
+async function startPlayer() {
+  if (!playerProject) return;
+
+  stopPlayback();
+  const request = ++playbackRequest;
+  setPlayerMessage("Lecture…");
+
+  try {
+    const controller = await MusicAudio.startPlayback(playerProject);
+    if (request !== playbackRequest) {
+      controller.stop();
+      return;
+    }
+
+    playback = controller;
+    $("btn-play").classList.add("hidden");
+    $("btn-stop").classList.remove("hidden");
+
+    const tick = () => {
+      if (!playback || playback !== controller) return;
+      const elapsed = Math.max(0, controller.context.currentTime - controller.startTime);
+      const time = Math.min(elapsed, controller.duration);
+      updatePlayerTime(time);
+
+      if (elapsed >= controller.duration) {
+        finishPlayback();
+        return;
+      }
+
+      playerRAF = requestAnimationFrame(tick);
+    };
+
+    playerRAF = requestAnimationFrame(tick);
+  } catch (error) {
+    setPlayerMessage(error.message || "Impossible de lancer la lecture.", "error");
+  }
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function exportPlayer() {
+  if (!playerProject) return;
+
+  stopPlayback();
+  updatePlayerTime(0);
+  const button = $("btn-export");
+  button.disabled = true;
+  setPlayerMessage("Rendu audio en cours…");
+
+  try {
+    const blob = await MusicAudio.renderProjectToWav(playerProject);
+    const filename = (playerProject.title || "instrumentale")
+      .replace(/[^\w\-À-ÿ ]+/g, "")
+      .trim()
+      .replace(/\s+/g, "-") + ".wav";
+    downloadBlob(blob, filename);
+    setPlayerMessage(`WAV exporté ✔ (${(blob.size / 1048576).toFixed(1)} Mo)`, "ok");
+  } catch (error) {
+    setPlayerMessage(error.message || "Échec de l’export WAV.", "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function bindEvents() {
+  $("btn-new").addEventListener("click", () => openEditor(null, "home"));
+  $("btn-library").addEventListener("click", () => {
+    renderLibrary();
+    showScreen("screen-library");
+  });
+  $("btn-library-back").addEventListener("click", () => showScreen("screen-home"));
+
+  $("btn-save").addEventListener("click", () => {
+    if (!validateEditor(true)) return;
+    upsertProject(deepClone(currentProject));
+    setEditorMessage("Enregistré dans mes instrumentales ✔", "ok");
+  });
+
+  $("btn-preview").addEventListener("click", () => {
+    if (validateEditor(false)) openPlayer(currentProject, "editor");
+  });
+
+  $("btn-editor-back").addEventListener("click", () => {
+    if (editorOrigin === "library") {
+      renderLibrary();
+      showScreen("screen-library");
+    } else {
+      showScreen("screen-home");
+    }
+  });
+
+  $("project-bars").addEventListener("change", () => {
+    const bars = Math.round(clamp($("project-bars").value, 1, 8, currentProject.bars));
+    currentProject = resizeProject(currentProject, bars);
+    collectEditor();
+    $("project-bars").value = currentProject.bars;
+    renderTrackGrid();
+  });
+
+  $("project-bpm").addEventListener("change", () => {
+    collectEditor();
+    $("project-bpm").value = currentProject.bpm;
+  });
+
+  $("btn-play").addEventListener("click", startPlayer);
+  $("btn-stop").addEventListener("click", () => {
+    stopPlayback();
+    updatePlayerTime(0);
+    setPlayerMessage("Lecture arrêtée.");
+  });
+  $("btn-export").addEventListener("click", exportPlayer);
+
+  $("btn-player-back").addEventListener("click", () => {
+    stopPlayback();
+    if (playerOrigin === "editor") openEditor(playerProject, editorOrigin);
+    else if (playerOrigin === "library") {
+      renderLibrary();
+      showScreen("screen-library");
+    } else {
+      showScreen("screen-home");
+    }
+  });
+}
+
+bindEvents();
+showScreen("screen-home");

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Music — Instrumentales rap</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+
+  <section id="screen-home" class="screen">
+    <h1>Music</h1>
+    <p class="subtitle">Fabrique des instrumentales rap avec des fréquences et du rythme.</p>
+    <button id="btn-new" class="primary">＋ Nouvelle instrumental</button>
+    <button id="btn-library">▤ Mes instrumentales</button>
+    <p class="hint">Choisis les pas des instruments, ajoute une ligne de texte par mesure, puis écoute ou exporte ta musique en WAV.</p>
+  </section>
+
+  <section id="screen-editor" class="screen hidden">
+    <h1 id="editor-heading">Nouvelle instrumental</h1>
+
+    <label for="project-title">Titre :</label>
+    <input id="project-title" type="text" placeholder="Ex : Instrumentale couplet 1">
+
+    <div class="form-grid">
+      <div>
+        <label for="project-bpm">Tempo (BPM) :</label>
+        <input id="project-bpm" type="number" min="40" max="220" step="1" value="90">
+      </div>
+      <div>
+        <label for="project-bars">Mesures :</label>
+        <input id="project-bars" type="number" min="1" max="8" step="1" value="4">
+      </div>
+    </div>
+
+    <p class="hint">Clique sur un pas pour l’activer ou le désactiver. Pour la basse et le lead, choisis la note jouée par les pas actifs.</p>
+    <div id="track-grid"></div>
+
+    <label for="project-lyrics">Texte de rap :</label>
+    <textarea id="project-lyrics" rows="6" placeholder="Une ligne de texte par mesure…"></textarea>
+    <p class="hint">La première ligne s’affiche pendant la mesure 1, la deuxième pendant la mesure 2, et ainsi de suite. Les lignes vides affichent un tiret.</p>
+
+    <p id="editor-msg" class="message"></p>
+    <button id="btn-preview" class="primary">▶ Écouter</button>
+    <button id="btn-save">💾 Enregistrer</button>
+    <button id="btn-editor-back">← Retour</button>
+  </section>
+
+  <section id="screen-library" class="screen hidden">
+    <h1>Mes instrumentales</h1>
+    <ul id="library-list"></ul>
+    <p id="library-empty" class="hint hidden">Aucune instrumental enregistrée pour le moment.</p>
+    <button id="btn-library-back" class="primary">← Retour au menu</button>
+  </section>
+
+  <section id="screen-player" class="screen hidden">
+    <h1 id="player-title">—</h1>
+    <p id="player-meta">—</p>
+    <div id="player-lyric" class="player-lyric">—</div>
+
+    <progress id="player-progress" max="100" value="0"></progress>
+    <p id="player-time">0:00 / 0:00</p>
+
+    <div class="player-controls">
+      <button id="btn-play" class="primary">▶ Lecture</button>
+      <button id="btn-stop" class="hidden">⏹ Arrêter</button>
+      <button id="btn-export">⬇ Exporter en WAV</button>
+    </div>
+    <p id="player-status" class="message"></p>
+    <button id="btn-player-back">← Retour</button>
+  </section>
+
+</main>
+<script src="audio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
