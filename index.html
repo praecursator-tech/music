@@ -57,8 +57,13 @@
   <section id="screen-player" class="screen hidden">
     <h1 id="player-title">—</h1>
     <p id="player-meta">—</p>
-    <div id="player-lyric" class="player-lyric">—</div>
 
+    <canvas id="visualizer-canvas" width="720" height="220" aria-label="Visualisation sonore et timeline des pas"></canvas>
+    <p class="hint">La timeline suit la lecture et le canvas affiche les fréquences. Clique sur la grille ci-dessous pendant la lecture pour modifier le morceau en direct.</p>
+    <div id="live-track-grid"></div>
+    <label class="check-line"><input type="checkbox" id="loop-enabled" checked> Boucle</label>
+
+    <div id="player-lyric" class="player-lyric">—</div>
     <progress id="player-progress" max="100" value="0"></progress>
     <p id="player-time">0:00 / 0:00</p>
 
@@ -66,6 +71,7 @@
       <button id="btn-play" class="primary">▶ Lecture</button>
       <button id="btn-stop" class="hidden">⏹ Arrêter</button>
       <button id="btn-export">⬇ Exporter en WAV</button>
+      <button id="btn-save-live">💾 Version live</button>
     </div>
     <p id="player-status" class="message"></p>
     <button id="btn-player-back">← Retour</button>

@@ -58,6 +58,20 @@ test("buildEvents ignore les pas inactifs et les mesures hors limites", () => {
   assert.equal(events[0].step, 3);
 });
 
+test("buildStepEvents retourne les événements d’un pas pour la lecture live", () => {
+  const project = makeProject();
+  project.patterns.kick[3] = true;
+  project.patterns.bass[3] = true;
+  project.notes.bass = 40;
+
+  const events = MusicAudio.buildStepEvents(project, 3);
+  assert.deepEqual(events.map(event => event.track), ["kick", "bass"]);
+  assert.equal(events[0].time, 0);
+  assert.equal(events[1].note, 40);
+  assert.deepEqual(MusicAudio.buildStepEvents(project, 4), []);
+  assert.deepEqual(MusicAudio.buildStepEvents(project, 32), []);
+});
+
 test("encodeWav produit un en-tête WAV 16 bits valide", async () => {
   const samples = new Float32Array([0, 0.5, -0.5, 1]);
   const buffer = {

@@ -205,7 +205,7 @@ function validateEditor(requireTitle) {
   return true;
 }
 
-function makeNoteSelect(track) {
+function makeNoteSelect(track, project, onChange) {
   const select = document.createElement("select");
   select.setAttribute("aria-label", `Note de ${track.label}`);
 
@@ -216,15 +216,15 @@ function makeNoteSelect(track) {
     select.appendChild(element);
   }
 
-  select.value = currentProject.notes[track.id];
+  select.value = project.notes[track.id];
   select.addEventListener("change", () => {
-    currentProject.notes[track.id] = Number(select.value);
+    project.notes[track.id] = Number(select.value);
+    if (onChange) onChange();
   });
   return select;
 }
 
-function renderTrackGrid() {
-  const wrapper = $("track-grid");
+function renderTrackGridInto(wrapper, project, onChange) {
   wrapper.innerHTML = "";
 
   for (const track of TRACKS) {
@@ -234,13 +234,13 @@ function renderTrackGrid() {
     const label = document.createElement("div");
     label.className = "track-label";
     label.textContent = track.label;
-    if (track.tonal) label.appendChild(makeNoteSelect(track));
+    if (track.tonal) label.appendChild(makeNoteSelect(track, project, onChange));
     row.appendChild(label);
 
     const barsWrapper = document.createElement("div");
     barsWrapper.className = "bars-wrap";
 
-    for (let bar = 0; bar < currentProject.bars; bar++) {
+    for (let bar = 0; bar < project.bars; bar++) {
       const group = document.createElement("div");
       group.className = "bar-group";
 
@@ -256,13 +256,13 @@ function renderTrackGrid() {
         const index = bar * MusicAudio.STEPS_PER_BAR + step;
         const button = document.createElement("button");
         button.type = "button";
-        button.className = "step" + (currentProject.patterns[track.id][index] ? " active" : "");
+        button.className = "step" + (project.patterns[track.id][index] ? " active" : "");
         button.textContent = step + 1;
         button.title = `${track.label} — mesure ${bar + 1}, pas ${step + 1}`;
         button.addEventListener("click", () => {
-          currentProject.patterns[track.id][index] = !currentProject.patterns[track.id][index];
+          project.patterns[track.id][index] = !project.patterns[track.id][index];
           button.classList.toggle("active");
-          setEditorMessage("");
+          if (onChange) onChange(track, index);
         });
         steps.appendChild(button);
       }
@@ -274,6 +274,16 @@ function renderTrackGrid() {
     row.appendChild(barsWrapper);
     wrapper.appendChild(row);
   }
+}
+
+function renderTrackGrid() {
+  renderTrackGridInto($("track-grid"), currentProject, () => setEditorMessage(""));
+}
+
+function renderLiveGrid() {
+  renderTrackGridInto($("live-track-grid"), playerProject, () => {
+    if (playback) setPlayerMessage("Modification en direct…");
+  });
 }
 
 function openEditor(project, origin) {
@@ -359,6 +369,79 @@ function stopPlayback() {
   }
 }
 
+function drawVisualizer(time) {
+  const canvas = $("visualizer-canvas");
+  if (!canvas || !playerProject) return;
+
+  const ctx = canvas.getContext("2d");
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, height);
+
+  const secondsPerBar = 60 / playerProject.bpm * 4;
+  const bar = Math.min(playerProject.bars - 1, Math.floor(time / secondsPerBar));
+  const stepDuration = MusicAudio.getSecondsPerStep(playerProject);
+  const currentStep = Math.floor((time % secondsPerBar) / stepDuration);
+  const timelineHeight = 104;
+  const left = 34;
+  const right = 12;
+  const top = 8;
+  const stepWidth = (width - left - right) / MusicAudio.STEPS_PER_BAR;
+
+  ctx.font = "10px system-ui";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+
+  TRACKS.forEach((track, trackIndex) => {
+    const y = top + trackIndex * 19;
+    ctx.fillStyle = "#888";
+    ctx.fillText(track.label, 2, y + 6);
+
+    for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
+      const x = left + step * stepWidth;
+      const active = playerProject.patterns[track.id][bar * MusicAudio.STEPS_PER_BAR + step];
+      ctx.fillStyle = active ? "#2b6cb0" : "#222";
+      ctx.fillRect(x, y, stepWidth - 2, 12);
+
+      if (step === currentStep) {
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x, y, stepWidth - 2, 12);
+      }
+    }
+  });
+
+  const playheadX = left + ((time % secondsPerBar) / secondsPerBar) * (width - left - right);
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(playheadX, 0);
+  ctx.lineTo(playheadX, timelineHeight);
+  ctx.stroke();
+
+  const frequencyTop = timelineHeight + 12;
+  if (playback && playback.analyser) {
+    const data = new Uint8Array(playback.analyser.frequencyBinCount);
+    playback.analyser.getByteFrequencyData(data);
+    const bars = 64;
+    const barWidth = width / bars;
+
+    for (let i = 0; i < bars; i++) {
+      const value = data[Math.floor(i * data.length / bars)] / 255;
+      const barHeight = value * (height - frequencyTop - 8);
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(i * barWidth, height - barHeight, Math.max(1, barWidth - 1), barHeight);
+    }
+  } else {
+    ctx.fillStyle = "#555";
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("Lance la lecture pour voir les fréquences", width / 2, frequencyTop + 30);
+    ctx.textAlign = "left";
+  }
+}
+
 function updatePlayerTime(time) {
   if (!playerProject) return;
 
@@ -373,6 +456,7 @@ function updatePlayerTime(time) {
   $("player-progress").max = total;
   $("player-progress").value = Math.min(time, total);
   $("player-time").textContent = `${formatDuration(time)} / ${formatDuration(total)}`;
+  drawVisualizer(time);
 }
 
 function openPlayer(project, origin) {
@@ -381,6 +465,7 @@ function openPlayer(project, origin) {
   playerOrigin = origin || "home";
   $("player-title").textContent = playerProject.title || "Sans titre";
   setPlayerMessage("");
+  renderLiveGrid();
   updatePlayerTime(0);
   showScreen("screen-player");
 }
@@ -399,7 +484,9 @@ async function startPlayer() {
   setPlayerMessage("Lecture…");
 
   try {
-    const controller = await MusicAudio.startPlayback(playerProject);
+    const controller = await MusicAudio.startPlayback(playerProject, {
+      loop: $("loop-enabled").checked
+    });
     if (request !== playbackRequest) {
       controller.stop();
       return;
@@ -411,11 +498,10 @@ async function startPlayer() {
 
     const tick = () => {
       if (!playback || playback !== controller) return;
-      const elapsed = Math.max(0, controller.context.currentTime - controller.startTime);
-      const time = Math.min(elapsed, controller.duration);
+      const time = controller.getPosition();
       updatePlayerTime(time);
 
-      if (elapsed >= controller.duration) {
+      if (controller.ended) {
         finishPlayback();
         return;
       }
@@ -462,6 +548,22 @@ async function exportPlayer() {
   } finally {
     button.disabled = false;
   }
+}
+
+function saveLiveVersion() {
+  if (!playerProject) return;
+
+  const hasSteps = TRACKS.some(track => playerProject.patterns[track.id].some(Boolean));
+  if (!hasSteps) {
+    setPlayerMessage("Active au moins un pas avant d’enregistrer.", "error");
+    return;
+  }
+
+  const live = deepClone(playerProject);
+  live.id = newId();
+  live.title = `${live.title || "Instrumentale"} — live`;
+  upsertProject(live);
+  setPlayerMessage("Version live enregistrée ✔", "ok");
 }
 
 function bindEvents() {
@@ -511,6 +613,13 @@ function bindEvents() {
     setPlayerMessage("Lecture arrêtée.");
   });
   $("btn-export").addEventListener("click", exportPlayer);
+  $("btn-save-live").addEventListener("click", saveLiveVersion);
+  $("loop-enabled").addEventListener("change", () => {
+    if (playback) {
+      stopPlayback();
+      startPlayer();
+    }
+  });
 
   $("btn-player-back").addEventListener("click", () => {
     stopPlayback();
