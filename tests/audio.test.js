@@ -13,9 +13,11 @@ function makeProject() {
       snare: Array(32).fill(false),
       hihat: Array(32).fill(false),
       bass: Array(32).fill(false),
-      lead: Array(32).fill(false)
+      lead: Array(32).fill(false),
+      formula: Array(32).fill(false)
     },
     notes: { bass: 36, lead: 60 },
+    formulas: { frequency: "220", amplitude: "0.2", filter: "2000" },
     lyrics: ""
   };
 }
@@ -70,6 +72,18 @@ test("buildStepEvents retourne les événements d’un pas pour la lecture live"
   assert.equal(events[1].note, 40);
   assert.deepEqual(MusicAudio.buildStepEvents(project, 4), []);
   assert.deepEqual(MusicAudio.buildStepEvents(project, 32), []);
+});
+
+test("buildStepEvents crée un événement Formule avec ses formules", () => {
+  const project = makeProject();
+  project.patterns.formula[2] = true;
+  project.formulas.frequency = "330 * sin(t)";
+
+  const events = MusicAudio.buildStepEvents(project, 2);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].track, "formula");
+  assert.equal(events[0].formulas.frequency, "330 * sin(t)");
+  assert.ok(events[0].duration > 0);
 });
 
 test("getPlaybackRange limite la lecture entre deux mesures", () => {
