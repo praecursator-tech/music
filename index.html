@@ -44,6 +44,9 @@
     </div>
     <div id="track-grid"></div>
 
+    <h2>Formules du son</h2>
+    <div id="formula-fields"></div>
+
     <label for="project-lyrics">Texte de rap :</label>
     <textarea id="project-lyrics" rows="6" placeholder="Une ligne de texte par mesure…"></textarea>
     <p class="hint">La première ligne s’affiche pendant la mesure 1, la deuxième pendant la mesure 2, et ainsi de suite. Les lignes vides affichent un tiret.</p>
@@ -89,6 +92,9 @@
       <button id="btn-live-apply-all" type="button">Appliquer à toutes</button>
     </div>
     <div id="live-track-grid"></div>
+
+    <h2>Formules du son</h2>
+    <div id="live-formula-fields"></div>
     <label class="check-line"><input type="checkbox" id="loop-enabled" checked> Boucle</label>
 
     <div id="player-lyric" class="player-lyric">—</div>
@@ -106,6 +112,7 @@
   </section>
 
 </main>
+<script src="formula.js"></script>
 <script src="audio.js"></script>
 <script src="app.js"></script>
 </body>

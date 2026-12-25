@@ -21,6 +21,7 @@ body {
 }
 
 h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+h2 { font-size: 1.1rem; margin: 1rem 0 0.5rem; }
 .subtitle { color: #555; margin-bottom: 1.5rem; }
 p { margin: 0.5rem 0; color: #555; }
 
@@ -35,6 +36,8 @@ p { margin: 0.5rem 0; color: #555; }
 }
 
 label { display: block; margin-top: 1rem; font-size: 0.9rem; color: #555; }
+
+#formula-fields, #live-formula-fields { text-align: left; }
 
 input, textarea, select {
   font: inherit;
