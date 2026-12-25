@@ -4,13 +4,15 @@ Application web statique pour fabriquer des instrumentales rap avec des instrume
 
 ## Utilisation
 
-1. **Nouvelle instrumental** — donner un titre, choisir le tempo en BPM et le nombre de mesures.
-2. **Grille rythmique** — cliquer sur les pas pour activer ou désactiver Kick, Snare, Hi-hat, Basse et Lead. Pour la basse et le lead, choisir la note jouée par les pas actifs.
-3. **Texte de rap** — coller le texte avec une ligne par mesure. La ligne correspondante s’affiche pendant la lecture.
-4. **Lecteur live** — lancer la lecture avec la boucle activée ou non. Le canvas affiche la timeline des pas et les fréquences audio en direct.
-5. **Création en direct** — cliquer sur la grille du lecteur pendant la lecture pour activer ou désactiver des pas et changer les notes. Les modifications sont prises en compte pour les prochains pas programmés.
-6. **Version live** — enregistrer la version modifiée comme une nouvelle instrumental, sans écraser l’originale.
-7. **Exporter en WAV** — générer un fichier audio téléchargeable depuis l’écran de lecture.
+1. **Nouvelle instrumental** — donner un titre, choisir le tempo en BPM et jusqu’à 128 mesures.
+2. **Grille rythmique** — choisir la mesure affichée, puis cliquer sur les pas pour activer ou désactiver Kick, Snare, Hi-hat, Basse et Lead. Pour la basse et le lead, choisir la note jouée par les pas actifs.
+3. **Copier un pattern** — copier la mesure affichée, la coller sur une autre mesure ou appliquer son pattern à toutes les mesures. Ces outils sont disponibles dans l’éditeur et dans le lecteur live.
+4. **Texte de rap** — coller le texte avec une ligne par mesure. La ligne correspondante s’affiche pendant la lecture.
+5. **Plage de lecture** — dans le lecteur, choisir la mesure de début et la mesure de fin pour travailler entre deux mesures particulières. La boucle porte sur cette plage.
+6. **Lecteur live** — la timeline et les fréquences sont affichées dans le canvas principal. Un second canvas présente le morceau entier en temps réel.
+7. **Création en direct** — cliquer sur la grille du lecteur pendant la lecture pour activer ou désactiver des pas et changer les notes. Les modifications sont prises en compte pour les prochains pas programmés.
+8. **Version live** — enregistrer la version modifiée comme une nouvelle instrumental, sans écraser l’originale.
+9. **Exporter en WAV** — générer un fichier audio du morceau complet depuis l’écran de lecture.
 
 ## Synthèse sonore
 
@@ -28,8 +30,8 @@ La grille contient 16 pas par mesure, correspondant à des doubles croches en 4/
 
 - `index.html` — structure des écrans accueil, éditeur, bibliothèque et lecteur live
 - `style.css` — interface sobre et responsive
-- `app.js` — navigation, grilles, textes, visualisation canvas, lecture et sauvegarde
-- `audio.js` — séquenceur temps réel, synthèse Web Audio, analyseur audio et export WAV
+- `app.js` — navigation, grilles par mesure, copie de patterns, textes, visualisations et sauvegarde
+- `audio.js` — séquenceur temps réel avec plage, synthèse Web Audio, analyseur audio et export WAV
 - `tests/audio.test.js` — tests unitaires du moteur audio
 
 ## Tests
@@ -53,6 +55,7 @@ gh api repos/praecursator-tech/music/pages -X POST -f "source[branch]=main" -f "
 ## Limites du MVP
 
 - Une seule note par piste tonale Basse ou Lead.
+- Une mesure est affichée à la fois dans la grille pour garder une interface fluide jusqu’à 128 mesures.
 - Les modifications live affectent les pas pas encore programmés dans l’avance audio.
 - Sauvegarde locale uniquement, sans synchronisation en ligne.
-- Export WAV stéréo 16 bits à 44100 Hz.
+- Export WAV stéréo 16 bits à 44100 Hz du morceau complet.

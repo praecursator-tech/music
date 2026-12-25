@@ -72,6 +72,29 @@ test("buildStepEvents retourne les événements d’un pas pour la lecture live"
   assert.deepEqual(MusicAudio.buildStepEvents(project, 32), []);
 });
 
+test("getPlaybackRange limite la lecture entre deux mesures", () => {
+  const project = makeProject();
+  project.bars = 8;
+  project.rangeStart = 2;
+  project.rangeEnd = 4;
+
+  const range = MusicAudio.getPlaybackRange(project);
+  assert.equal(range.startBar, 2);
+  assert.equal(range.endBar, 4);
+  assert.equal(range.firstStep, 32);
+  assert.equal(range.lastStep, 79);
+});
+
+test("getTotalSteps accepte jusqu’à 128 mesures", () => {
+  const project = makeProject();
+  project.bars = 128;
+
+  assert.equal(MusicAudio.getTotalSteps(project), 2048);
+  const range = MusicAudio.getPlaybackRange(project);
+  assert.equal(range.startBar, 0);
+  assert.equal(range.endBar, 127);
+});
+
 test("encodeWav produit un en-tête WAV 16 bits valide", async () => {
   const samples = new Float32Array([0, 0.5, -0.5, 1]);
   const buffer = {
