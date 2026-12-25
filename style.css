@@ -71,6 +71,14 @@ button.primary {
 }
 
 button.primary:hover { background: #2c5282; }
+
+.link-button {
+  display: inline-block;
+  text-decoration: none;
+  text-align: center;
+}
+
+#screen-home .link-button { width: 100%; }
 button.danger { color: #e53e3e; border-color: #e53e3e; }
 button.danger:hover { background: #fed7d7; }
 button:disabled { cursor: default; opacity: 0.6; }
@@ -180,7 +188,7 @@ button.step.active {
 .player-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
 .player-controls button { width: auto; }
 
-#visualizer-canvas, #overview-canvas {
+#visualizer-canvas, #overview-canvas, #geometry-canvas {
   width: 100%;
   border-radius: 10px;
   background: #000;
