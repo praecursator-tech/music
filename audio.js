@@ -4,6 +4,8 @@ const MusicAudio = (() => {
   const STEPS_PER_BAR = 16;
   const DRUM_TRACKS = ["kick", "snare", "hihat"];
   const TONAL_TRACKS = ["bass", "lead"];
+  const FORMULA_TRACK = "formula";
+  const ALL_TRACKS = [...DRUM_TRACKS, ...TONAL_TRACKS, FORMULA_TRACK];
 
   function clamp(value, min, max) {
     return Math.max(min, Math.min(max, Number(value) || min));
@@ -48,7 +50,7 @@ const MusicAudio = (() => {
     if (!Number.isInteger(step) || step < 0 || step >= getTotalSteps(project)) return events;
 
     const secondsPerStep = getSecondsPerStep(project);
-    const tracks = [...DRUM_TRACKS, ...TONAL_TRACKS];
+    const tracks = ALL_TRACKS;
 
     for (const track of tracks) {
       const pattern = project.patterns && Array.isArray(project.patterns[track])
@@ -67,6 +69,9 @@ const MusicAudio = (() => {
         const fallback = track === "bass" ? 36 : 60;
         event.note = Number(project.notes && project.notes[track]) || fallback;
         event.duration = track === "bass" ? secondsPerStep * 1.8 : secondsPerStep * 0.9;
+      } else if (track === FORMULA_TRACK) {
+        event.duration = secondsPerStep * 0.9;
+        event.formulas = project.formulas || {};
       }
 
       events.push(event);
@@ -170,10 +175,54 @@ const MusicAudio = (() => {
     oscillator.stop(when + event.duration + 0.02);
   }
 
-  function scheduleEvent(ctx, event, when, destination, noiseBuffer) {
+  const workletContexts = new WeakSet();
+
+  function hasFormulaEvents(project) {
+    return Boolean(
+      project.patterns &&
+      Array.isArray(project.patterns.formula) &&
+      project.patterns.formula.some(Boolean)
+    );
+  }
+
+  async function ensureFormulaWorklet(ctx) {
+    if (workletContexts.has(ctx)) return;
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") {
+      throw new Error("Les formules nécessitent AudioWorklet.");
+    }
+    await ctx.audioWorklet.addModule("formula.js");
+    await ctx.audioWorklet.addModule("formula-worklet.js");
+    workletContexts.add(ctx);
+  }
+
+  function scheduleFormula(ctx, event, when, destination, cleanup) {
+    const formulas = event.formulas || {};
+    const node = new AudioWorkletNode(ctx, "formula-voice", {
+      numberOfInputs: 0,
+      numberOfOutputs: 1,
+      outputChannelCount: [1],
+      processorOptions: {
+        duration: event.duration,
+        frequency: formulas.frequency || "220",
+        amplitude: formulas.amplitude || "0.2",
+        filter: formulas.filter || "2000"
+      }
+    });
+    node.connect(destination);
+
+    if (cleanup) {
+      const delay = Math.max(0, (when - ctx.currentTime + event.duration + 0.05) * 1000);
+      setTimeout(() => {
+        try { node.disconnect(); } catch (e) {}
+      }, delay);
+    }
+  }
+
+  function scheduleEvent(ctx, event, when, destination, noiseBuffer, cleanup) {
     if (event.track === "kick") scheduleKick(ctx, when, destination);
     else if (event.track === "snare") scheduleSnare(ctx, when, destination, noiseBuffer);
     else if (event.track === "hihat") scheduleHihat(ctx, when, destination, noiseBuffer);
+    else if (event.track === FORMULA_TRACK) scheduleFormula(ctx, event, when, destination, cleanup);
     else scheduleTonal(ctx, event, when, destination);
   }
 
@@ -196,6 +245,7 @@ const MusicAudio = (() => {
 
     const ctx = new AudioContextClass();
     await ctx.resume();
+    if (hasFormulaEvents(project)) await ensureFormulaWorklet(ctx);
     const master = ctx.createGain();
     master.gain.value = 0.8;
     const analyser = ctx.createAnalyser();
@@ -234,7 +284,7 @@ const MusicAudio = (() => {
         }
 
         for (const event of buildStepEvents(project, nextStep)) {
-          scheduleEvent(ctx, event, nextStepTime, master, noiseBuffer);
+          scheduleEvent(ctx, event, nextStepTime, master, noiseBuffer, true);
         }
 
         nextStep++;
@@ -324,6 +374,7 @@ const MusicAudio = (() => {
     const duration = getTotalDuration(project);
     const length = Math.max(1, Math.ceil(duration * sampleRate));
     const ctx = new OfflineContextClass(2, length, sampleRate);
+    if (hasFormulaEvents(project)) await ensureFormulaWorklet(ctx);
     const master = ctx.createGain();
     master.gain.value = 0.8;
     master.connect(ctx.destination);

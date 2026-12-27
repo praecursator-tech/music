@@ -6,7 +6,8 @@ const TRACKS = [
   { id: "snare", label: "Snare" },
   { id: "hihat", label: "Hi-hat" },
   { id: "bass", label: "Basse", tonal: true },
-  { id: "lead", label: "Lead", tonal: true }
+  { id: "lead", label: "Lead", tonal: true },
+  { id: "formula", label: "Formule" }
 ];
 const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const NOTE_OPTIONS = [];
@@ -82,6 +83,11 @@ function normalizeProject(project) {
     notes: {
       bass: Number(project.notes && project.notes.bass) || 36,
       lead: Number(project.notes && project.notes.lead) || 60
+    },
+    formulas: {
+      frequency: String((project.formulas && project.formulas.frequency) || "220"),
+      amplitude: String((project.formulas && project.formulas.amplitude) || "0.2 * exp(-3*t)"),
+      filter: String((project.formulas && project.formulas.filter) || "2000")
     },
     lyrics: String(project.lyrics || ""),
     rangeStart,
@@ -205,6 +211,12 @@ function collectEditor() {
 function validateEditor(requireTitle) {
   collectEditor();
 
+  const formulaError = formulasError(currentProject);
+  if (formulaError) {
+    alert(`Formule invalide : ${formulaError}`);
+    return false;
+  }
+
   if (requireTitle && !currentProject.title) {
     alert("Donne un titre à ton instrumental avant de l’enregistrer.");
     return false;
@@ -264,6 +276,45 @@ function applyBarToAll(project, barIndex) {
         ...source[track.id]
       );
     }
+  }
+}
+
+function renderFormulaFields(wrapper, project, onChange) {
+  wrapper.innerHTML = "";
+  const fields = [
+    { key: "frequency", label: "Fréquence f(t) (Hz)" },
+    { key: "amplitude", label: "Amplitude A(t) (0 à 1)" },
+    { key: "filter", label: "Filtre Fc(t) (Hz)" }
+  ];
+
+  for (const field of fields) {
+    const label = document.createElement("label");
+    label.textContent = field.label;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.value = project.formulas[field.key];
+    input.addEventListener("input", () => {
+      project.formulas[field.key] = input.value;
+      if (onChange) onChange();
+    });
+    wrapper.appendChild(label);
+    wrapper.appendChild(input);
+  }
+
+  const hint = document.createElement("p");
+  hint.className = "hint";
+  hint.textContent = "Variable : t (secondes). Fonctions : sin, cos, tan, exp, log, sqrt, abs, pow, min, max. Constantes : pi, e.";
+  wrapper.appendChild(hint);
+}
+
+function formulasError(project) {
+  try {
+    Formula.validate(project.formulas.frequency);
+    Formula.validate(project.formulas.amplitude);
+    Formula.validate(project.formulas.filter);
+    return null;
+  } catch (e) {
+    return e.message;
   }
 }
 
@@ -398,6 +449,7 @@ function openEditor(project, origin) {
   $("project-lyrics").value = currentProject.lyrics;
   populateBarSelect($("editor-bar"), currentProject.bars, editorBar);
   setEditorMessage("");
+  renderFormulaFields($("formula-fields"), currentProject, () => setEditorMessage(""));
   renderTrackGrid();
   showScreen("screen-editor");
 }
@@ -486,7 +538,7 @@ function drawVisualizer(time) {
   const bar = Math.min(playerProject.bars - 1, Math.floor(time / secondsPerBar));
   const stepDuration = MusicAudio.getSecondsPerStep(playerProject);
   const currentStep = Math.floor((time % secondsPerBar) / stepDuration);
-  const timelineHeight = 104;
+  const timelineHeight = 124;
   const left = 34;
   const right = 12;
   const top = 8;
@@ -624,6 +676,9 @@ function openPlayer(project, origin) {
   $("range-end").value = playerProject.rangeEnd + 1;
   populateBarSelect($("player-bar"), playerProject.bars, playerBar);
   setPlayerMessage("");
+  renderFormulaFields($("live-formula-fields"), playerProject, () => {
+    if (playback) setPlayerMessage("Modification en direct…");
+  });
   renderLiveGrid();
   updatePlayerTime(getRangeStartTime());
   showScreen("screen-player");
@@ -637,6 +692,12 @@ function finishPlayback() {
 
 async function startPlayer() {
   if (!playerProject) return;
+
+  const formulaError = formulasError(playerProject);
+  if (formulaError) {
+    setPlayerMessage(`Formule invalide : ${formulaError}`, "error");
+    return;
+  }
 
   stopPlayback();
   const request = ++playbackRequest;
@@ -687,6 +748,12 @@ function downloadBlob(blob, filename) {
 
 async function exportPlayer() {
   if (!playerProject) return;
+
+  const formulaError = formulasError(playerProject);
+  if (formulaError) {
+    setPlayerMessage(`Formule invalide : ${formulaError}`, "error");
+    return;
+  }
 
   stopPlayback();
   updatePlayerTime(getRangeStartTime());
