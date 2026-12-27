@@ -10,7 +10,7 @@ Application web statique pour fabriquer des instrumentales rap avec des instrume
 4. **Texte de rap** — coller le texte avec une ligne par mesure. La ligne correspondante s’affiche pendant la lecture.
 5. **Plage de lecture** — dans le lecteur, choisir la mesure de début et la mesure de fin pour travailler entre deux mesures particulières. La boucle porte sur cette plage.
 6. **Lecteur live** — la timeline et les fréquences sont affichées dans le canvas principal. Un second canvas présente le morceau entier en temps réel.
-7. **Formules du son** — renseigner `f(t)`, `A(t)` et `Fc(t)` dans l’éditeur ou le lecteur live. Activer des pas sur la piste Formule pour déclencher la voix synthétisée.
+7. **Formules du son** — renseigner `f(t)`, `A(t)` et `Fc(t)` dans l’éditeur ou le lecteur live. Activer des pas sur la piste Formule pour déclencher la voix synthétisée. Utiliser **« Tester la formule »** dans le lecteur pour entendre une note immédiate. Les événements Formule sont surlignés en orange dans la timeline et la vue d’ensemble.
 8. **Création en direct** — cliquer sur la grille du lecteur pendant la lecture pour activer ou désactiver des pas et changer les notes ou les formules. Les modifications sont prises en compte pour les prochains pas programmés.
 9. **Version live** — enregistrer la version modifiée comme une nouvelle instrumental, sans écraser l’originale.
 10. **Exporter en WAV** — générer un fichier audio du morceau complet depuis l’écran de lecture.

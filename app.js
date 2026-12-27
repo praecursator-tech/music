@@ -31,6 +31,9 @@ let playbackRequest = 0;
 let editorBar = 0;
 let playerBar = 0;
 let copiedBar = null;
+let formulaPreview = null;
+let formulaPreviewTimer = null;
+let formulaPreviewRequest = 0;
 
 function $(id) {
   return document.getElementById(id);
@@ -503,7 +506,52 @@ function renderLibrary() {
   }
 }
 
+function stopFormulaPreview() {
+  formulaPreviewRequest++;
+
+  if (formulaPreviewTimer !== null) {
+    clearTimeout(formulaPreviewTimer);
+    formulaPreviewTimer = null;
+  }
+
+  if (formulaPreview) {
+    try { formulaPreview.stop(); } catch (e) {}
+    formulaPreview = null;
+  }
+}
+
+async function testFormula() {
+  if (!playerProject) return;
+
+  const formulaError = formulasError(playerProject);
+  if (formulaError) {
+    setPlayerMessage(`Formule invalide : ${formulaError}`, "error");
+    return;
+  }
+
+  stopFormulaPreview();
+  const request = formulaPreviewRequest;
+
+  try {
+    const controller = await MusicAudio.previewFormula(playerProject, { duration: 1.5 });
+    if (request !== formulaPreviewRequest) {
+      controller.stop();
+      return;
+    }
+
+    formulaPreview = controller;
+    setPlayerMessage("Aperçu de la formule…");
+    formulaPreviewTimer = setTimeout(() => {
+      stopFormulaPreview();
+      setPlayerMessage("Aperçu terminé ✔", "ok");
+    }, 1600);
+  } catch (error) {
+    setPlayerMessage(error.message || "Impossible de tester la formule.", "error");
+  }
+}
+
 function stopPlayback() {
+  stopFormulaPreview();
   playbackRequest++;
 
   if (playerRAF !== null) {
@@ -553,10 +601,13 @@ function drawVisualizer(time) {
     ctx.fillStyle = "#888";
     ctx.fillText(track.label, 2, y + 6);
 
+    const activeColor = track.id === "formula" ? "#f59e0b" : "#2b6cb0";
+    const inactiveColor = track.id === "formula" ? "#332200" : "#222";
+
     for (let step = 0; step < MusicAudio.STEPS_PER_BAR; step++) {
       const x = left + step * stepWidth;
       const active = playerProject.patterns[track.id][bar * MusicAudio.STEPS_PER_BAR + step];
-      ctx.fillStyle = active ? "#2b6cb0" : "#222";
+      ctx.fillStyle = active ? activeColor : inactiveColor;
       ctx.fillRect(x, y, stepWidth - 2, 12);
 
       if (step === currentStep) {
@@ -632,7 +683,11 @@ function drawOverview(time) {
       }
 
       const intensity = active / MusicAudio.STEPS_PER_BAR;
-      ctx.fillStyle = active ? `rgba(43,108,176,${0.25 + 0.75 * intensity})` : "#222";
+      const activeColor = track.id === "formula"
+        ? `rgba(245,158,11,${0.25 + 0.75 * intensity})`
+        : `rgba(43,108,176,${0.25 + 0.75 * intensity})`;
+      const inactiveColor = track.id === "formula" ? "#2a1a00" : "#222";
+      ctx.fillStyle = active ? activeColor : inactiveColor;
       ctx.fillRect(left + bar * barWidth, y, Math.max(1, barWidth - 1), 12);
     }
   });
@@ -899,6 +954,7 @@ function bindEvents() {
   });
   $("btn-export").addEventListener("click", exportPlayer);
   $("btn-save-live").addEventListener("click", saveLiveVersion);
+  $("btn-test-formula").addEventListener("click", testFormula);
   $("loop-enabled").addEventListener("change", () => {
     if (playback) {
       stopPlayback();

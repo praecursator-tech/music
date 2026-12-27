@@ -317,6 +317,41 @@ const MusicAudio = (() => {
     };
   }
 
+  async function previewFormula(project, options) {
+    const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioContextClass) {
+      throw new Error("La lecture audio n’est pas disponible dans ce navigateur.");
+    }
+
+    const ctx = new AudioContextClass();
+    await ctx.resume();
+
+    try {
+      await ensureFormulaWorklet(ctx);
+      const master = ctx.createGain();
+      master.gain.value = 0.8;
+      master.connect(ctx.destination);
+      const duration = options && options.duration ? Number(options.duration) : 1.5;
+      const event = {
+        track: FORMULA_TRACK,
+        step: 0,
+        time: 0,
+        duration,
+        formulas: project.formulas || {}
+      };
+      scheduleFormula(ctx, event, ctx.currentTime + 0.05, master, null, true);
+
+      return {
+        context: ctx,
+        duration,
+        stop: () => ctx.close()
+      };
+    } catch (error) {
+      await ctx.close();
+      throw error;
+    }
+  }
+
   function encodeWav(buffer) {
     const channels = buffer.numberOfChannels;
     const sampleRate = buffer.sampleRate;
@@ -393,6 +428,7 @@ const MusicAudio = (() => {
     buildStepEvents,
     buildEvents,
     startPlayback,
+    previewFormula,
     encodeWav,
     renderProjectToWav
   };
