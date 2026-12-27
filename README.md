@@ -15,6 +15,19 @@ Application web statique pour fabriquer des instrumentales rap avec des instrume
 9. **Version live** — enregistrer la version modifiée comme une nouvelle instrumental, sans écraser l’originale.
 10. **Exporter en WAV** — générer un fichier audio du morceau complet depuis l’écran de lecture.
 
+## Musique Géométrique
+
+La page `geometry.html` est un mode séparé accessible depuis l’accueil de Music.
+
+- Choisir un objet : sphère, cube ou tore, puis ses paramètres.
+- Choisir un mapping : Espace 3D, Angle → rythme ou Rayon → timbre.
+- Générer une instrumental de quatre mesures à partir des points de l’objet.
+- Visualiser la projection animée de l’objet et la position de lecture.
+- Sauvegarder le résultat dans « Mes géométries » avec le stockage local.
+- Exporter l’instrumentale en WAV.
+
+Les mappings associent les coordonnées ou les angles aux notes, au panoramique, au temps, à l’amplitude et au filtre. La graine rend la génération reproductible.
+
 ## Synthèse sonore
 
 | Piste | Synthèse |
@@ -45,8 +58,12 @@ Les expressions sont analysées par un parseur sécurisé, sans `eval`. Elles so
 - `audio.js` — séquenceur temps réel avec plage, synthèse Web Audio et export WAV
 - `formula.js` — parseur et validateur d’expressions mathématiques
 - `formula-worklet.js` — génération audio des voix Formule via AudioWorklet
+- `geometry.html` — page séparée Musique Géométrique
+- `geometry.js` — génération des objets géométriques et mappings audio
+- `geometry-app.js` — interface, lecture, sauvegarde et export de la page géométrique
 - `tests/audio.test.js` — tests unitaires du moteur audio
 - `tests/formula.test.js` — tests unitaires du parseur de formules
+- `tests/geometry.test.js` — tests de génération géométrique
 
 ## Tests
 
@@ -72,5 +89,6 @@ gh api repos/praecursator-tech/music/pages -X POST -f "source[branch]=main" -f "
 - Une seule note par piste tonale Basse ou Lead.
 - Une mesure est affichée à la fois dans la grille pour garder une interface fluide jusqu’à 128 mesures.
 - Les modifications live affectent les pas pas encore programmés dans l’avance audio.
+- La page géométrique génère quatre mesures par instrumental.
 - Sauvegarde locale uniquement, sans synchronisation en ligne.
 - Export WAV stéréo 16 bits à 44100 Hz du morceau complet.
